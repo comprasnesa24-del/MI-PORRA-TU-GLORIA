@@ -424,6 +424,17 @@ function adminPodiumHtml(){if(!isWorldCup()||!currentPool)return'';return `<div 
 async function saveRealPodium(){if(currentUser?.role!=='admin'||!currentPool)return alert('Solo admin');const real_champion=document.querySelector('#real_champion')?.value||null,real_second=document.querySelector('#real_second')?.value||null,real_third=document.querySelector('#real_third')?.value||null;const picks=[real_champion,real_second,real_third].filter(Boolean).map(normTeam);if(new Set(picks).size!==picks.length)return alert('No repitas equipo en el podio real');const res=await supabase.from('pools').update({real_champion,real_second,real_third}).eq('id',currentPool.id);if(res.error)return alert(res.error.message);await loadData();alert('Podio real guardado')}
 
 
+async function loadMatches(){
+  const rows=[];
+  const pageSize=500;
+  for(let offset=0;;offset+=pageSize){
+    const {data,error}=await supabase.from('matches').select('*').order('match_date').order('id').range(offset,offset+pageSize-1);
+    if(error)return {error};
+    rows.push(...data);
+    if(data.length<pageSize)return {data:rows};
+  }
+}
+
 async function loadData(doRender=true){
   if(!supabaseReady)return renderNoConfig();
 
@@ -432,7 +443,7 @@ async function loadData(doRender=true){
     supabase.from('profiles').select(PROFILE_SELECT),
     supabase.from('pools').select('*').order('created_at',{ascending:false}),
     supabase.from('pool_members').select('*'),
-    supabase.from('matches').select('*').order('match_date'),
+    loadMatches(),
     Promise.all(predictionRequests),
     supabase.from('messages').select('*').order('created_at',{ascending:true}).limit(200),
     supabase.from('team_players').select('*').range(0,999),
@@ -442,7 +453,8 @@ async function loadData(doRender=true){
   users=u.data||[];
   pools=p.data||[];
   poolMembers=pm.data||[];
-  matches=m.data||[];
+  if(m.error)alert('No se pudo actualizar el calendario. Intentalo de nuevo.');
+  else matches=m.data;
   predictions=(predictionPages||[]).flatMap(page=>page.data||[]);
   messages=msg.data||[];
   messagesLoadError=msg.error?.message||'';
